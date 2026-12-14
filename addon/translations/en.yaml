@@ -1,0 +1,13 @@
+configuration:
+  general:
+    name: General Settings
+    description: Logging and health check behaviour
+  ble:
+    name: Bluetooth Settings
+    description: Adapter, scan, and reconnect settings
+  mqtt:
+    name: MQTT Settings
+    description: MQTT broker connection settings
+  devices:
+    name: Scales
+    description: Renpho scales to monitor and their salt-tank calibration

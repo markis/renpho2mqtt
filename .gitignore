@@ -1,0 +1,20 @@
+# Binaries
+/renpho2mqtt
+/renphodump
+/renpho2mqtt-*
+/renphodump-*
+
+# Test and coverage artifacts
+*.out
+coverage.html
+coverage.out
+
+# Local configuration and captures
+config.yaml
+capture*.jsonl
+*.log
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,53 @@
+general:
+  verbosity: info
+  health_check_enabled: true
+  health_check_interval_seconds: 30
+
+ble:
+  adapter: ""
+  scan_timeout_seconds: 30
+  connect_timeout_seconds: 30
+  device_retry_seconds: 5
+  accept_unnamed: false
+
+mqtt:
+  host: localhost
+  port: 1883
+  user: ""
+  password: ""
+  base_topic: renpho
+  tls:
+    enabled: false
+    insecure: false
+    ca: ""
+    cert: ""
+    keyfile: ""
+  homeassistant:
+    enabled: true
+    discovery_prefix: homeassistant
+    status_topic: homeassistant/status
+
+devices:
+  # The address is optional, but pinning it avoids matching a neighbouring
+  # scale. Run `renphodump -scan 15s` to find it.
+  - address: ""
+    name: Brine Tank Scale
+    # auto detects the protocol from the GATT profile; qn and lefu force it.
+    protocol: auto
+
+    # Calibration for the salt level. Tare is what the scale reads with the
+    # tank empty (tank + scale deck + any water); capacity is the weight of
+    # salt in a full tank. Set both to 0 to publish raw weight only.
+    tare_kg: 0
+    salt_capacity_kg: 0
+    low_salt_percent: 20
+
+    # The scale reports on demand and then sleeps. Each poll connects, takes
+    # one reading, and disconnects for the cooldown.
+    cooldown_seconds: 300
+    measurement_timeout_seconds: 60
+    publish_live: false
+
+    icon: mdi:scale-bathroom
+    expire_after: 0
+    force_update: false
