@@ -40,7 +40,8 @@ go test -race ./... # preferred before committing
 - `internal/controller` - Lifecycle, signals, MQTT wiring, heartbeat.
 - `cmd/renpho2mqtt` - bridge entrypoint.
 - `cmd/renphodump` - diagnostic tool (`-scan`, `-all`, `-gatt`, `-address`,
-  `-protocol`, `-verbose`).
+  `-protocol`, `-verbose`). Scans stop shortly after the first match, and a
+  signal during the scan exits cleanly instead of connecting.
 
 ## Protocol notes
 

@@ -216,6 +216,10 @@ CoreBluetooth UUID rather than a MAC, so pin whatever `renphodump` prints.
 Each measurement prints as one JSON object. `-protocol qn` or `-protocol lefu`
 forces a decoder if detection picks the wrong one.
 
+Scanning stops about two seconds after the first match, so `-scan` is an upper
+bound rather than a fixed wait; a pinned `-address` still has to be seen by that
+scan. Ctrl-C during a scan exits without attempting a connection.
+
 ## Troubleshooting
 
 **No devices found.** Confirm `bluetoothctl` sees the scale, and that the

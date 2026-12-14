@@ -22,10 +22,14 @@ import (
 	"renpho2mqtt/pkg/version"
 )
 
+// errScanCanceled reports that a signal interrupted the scan, so the caller
+// should exit without trying to connect.
+var errScanCanceled = errors.New("scan canceled")
+
 func main() {
 	var (
-		scanTimeout = flag.Duration("scan", 10*time.Second, "How long to scan for devices")
-		address     = flag.String("address", "", "Device address to connect to (skip scanning)")
+		scanTimeout = flag.Duration("scan", 10*time.Second, "Longest time to scan for devices")
+		address     = flag.String("address", "", "Device address to wait for (scans up to -scan)")
 		scanAll     = flag.Bool("all", false, "List every BLE device, not only Renpho-family scales")
 		gattOnly    = flag.Bool("gatt", false, "Print the GATT profile and exit without decoding")
 		protocol    = flag.String("protocol", "auto", "Protocol override: auto, qn, or lefu")
@@ -47,7 +51,9 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	slog.SetDefault(logger)
 
-	options := ble.ScanOptions{AcceptUnnamed: *scanAll}
+	// An address search must not be filtered out by name prefixes, and -all
+	// widens the scan to every advertising device.
+	options := ble.ScanOptions{AcceptUnnamed: *scanAll || *address != ""}
 	manager, err := ble.NewManager(logger, options)
 	if err != nil {
 		fatalf("Bluetooth unavailable: %v", err)
@@ -58,6 +64,10 @@ func main() {
 
 	adv, err := findDevice(ctx, manager, *address, *scanTimeout, *scanAll)
 	if err != nil {
+		if errors.Is(err, errScanCanceled) {
+			fmt.Println("\nScan canceled.")
+			os.Exit(130)
+		}
 		fatalf("%v", err)
 	}
 
@@ -71,6 +81,10 @@ func main() {
 
 	device, err := connect(ctx, manager, adv)
 	if err != nil {
+		if ctx.Err() != nil {
+			fmt.Println("\nConnect canceled.")
+			os.Exit(130)
+		}
 		fatalf("Connect failed: %v", err)
 	}
 	defer func() {
@@ -123,9 +137,13 @@ func main() {
 	}
 
 	if err := decoder.Sniff(sessionCtx, device, adv, cfg, logger, emit); err != nil {
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		switch {
+		case ctx.Err() != nil:
+			fmt.Println("\nSession canceled.")
+			return
+		case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 			logger.Info("Session finished without a final reading", "waited", measureTime.String())
-		} else {
+		default:
 			logger.Error("Session ended with an error", "error", err)
 		}
 	}
@@ -136,7 +154,15 @@ func main() {
 	}
 }
 
-// findDevice scans for a matching device, or verifies a pinned address.
+// scanSettleDelay is how long an address-less scan keeps listening after the
+// first matching device appears. A short second look catches a stronger
+// repeat advertisement without making the operator sit through the whole
+// -scan window. Tests shorten it.
+var scanSettleDelay = 2 * time.Second
+
+// findDevice scans for a matching device, or waits for a pinned address to
+// appear. It returns errScanCanceled when the scan is interrupted by a signal
+// so callers can exit cleanly instead of attempting a doomed connection.
 func findDevice(
 	ctx context.Context,
 	manager *ble.Manager,
@@ -144,54 +170,105 @@ func findDevice(
 	timeout time.Duration,
 	scanAll bool,
 ) (ble.Advertisement, error) {
-	scanCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
 	if address != "" {
 		fmt.Printf("Scanning for %s (up to %s)...\n", address, timeout)
 	} else {
-		fmt.Println("Scanning...")
+		fmt.Printf("Scanning for BLE scales (up to %s)...\n", timeout)
 	}
+
+	scanCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 
 	advCh, err := manager.Scan(scanCtx)
 	if err != nil {
+		if ctx.Err() != nil {
+			return ble.Advertisement{}, errScanCanceled
+		}
 		return ble.Advertisement{}, fmt.Errorf("scan failed: %w", err)
 	}
 
+	return chooseDevice(ctx, advCh, address, timeout, scanAll)
+}
+
+// chooseDevice picks a device from scan results. Stopping the radio is the
+// caller's job: every early return here lets the deferred cancel fire.
+func chooseDevice(
+	ctx context.Context,
+	advCh <-chan ble.Advertisement,
+	address string,
+	timeout time.Duration,
+	scanAll bool,
+) (ble.Advertisement, error) {
 	if address != "" {
-		for adv := range advCh {
-			if strings.EqualFold(adv.Address, address) {
-				return adv, nil
+		for {
+			select {
+			case <-ctx.Done():
+				return ble.Advertisement{}, errScanCanceled
+			case adv, ok := <-advCh:
+				if !ok {
+					return ble.Advertisement{}, fmt.Errorf(
+						"device %s not seen within %s; wake the scale and retry with a longer -scan",
+						address, timeout)
+				}
+				if strings.EqualFold(adv.Address, address) {
+					return adv, nil
+				}
 			}
 		}
-		return ble.Advertisement{}, fmt.Errorf(
-			"device %s not seen within %s; wake the scale and retry with a longer -scan", address, timeout)
 	}
 
-	var candidates []ble.Advertisement
-	for adv := range advCh {
-		duplicate := false
-		for _, existing := range candidates {
-			if strings.EqualFold(existing.Address, adv.Address) {
-				existing.RSSI = adv.RSSI
-				duplicate = true
-				break
-			}
-		}
-		if duplicate {
-			continue
-		}
-		candidates = append(candidates, adv)
-		fmt.Printf("  %s  rssi=%d  name=%q  services=%v\n", adv.Address, adv.RSSI, adv.Name, adv.Services)
-	}
-
-	if len(candidates) == 0 {
+	noDeviceErr := func() error {
 		if scanAll {
-			return ble.Advertisement{}, fmt.Errorf("no BLE devices found within %s", timeout)
+			return fmt.Errorf("no BLE devices found within %s", timeout)
 		}
-		return ble.Advertisement{}, fmt.Errorf("no Renpho-family scales found within %s (try -all)", timeout)
+		return fmt.Errorf("no Renpho-family scales found within %s (try -all)", timeout)
 	}
-	return candidates[0], nil
+
+	index := make(map[string]int) // lowercase address -> position in candidates
+	var candidates []ble.Advertisement
+	var settle <-chan time.Time
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ble.Advertisement{}, errScanCanceled
+		case adv, ok := <-advCh:
+			if !ok {
+				// The scan window closed before the settle timer fired.
+				if len(candidates) == 0 {
+					return ble.Advertisement{}, noDeviceErr()
+				}
+				return bestCandidate(candidates), nil
+			}
+			if position, seen := index[strings.ToLower(adv.Address)]; seen {
+				if adv.RSSI > candidates[position].RSSI {
+					candidates[position] = adv
+				}
+				continue
+			}
+			index[strings.ToLower(adv.Address)] = len(candidates)
+			candidates = append(candidates, adv)
+			fmt.Printf("  %s  rssi=%d  name=%q  services=%v\n",
+				adv.Address, adv.RSSI, adv.Name, adv.Services)
+			if settle == nil {
+				settle = time.After(scanSettleDelay)
+			}
+		case <-settle:
+			return bestCandidate(candidates), nil
+		}
+	}
+}
+
+// bestCandidate returns the strongest advertisement, keeping the first
+// sighting on a tie.
+func bestCandidate(candidates []ble.Advertisement) ble.Advertisement {
+	best := candidates[0]
+	for _, candidate := range candidates[1:] {
+		if candidate.RSSI > best.RSSI {
+			best = candidate
+		}
+	}
+	return best
 }
 
 // connect opens a GATT connection with a fixed timeout.
