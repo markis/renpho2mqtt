@@ -258,3 +258,15 @@ Protocol references:
   [ronnnnnnnnnnnnn/renpho-escs20m](https://github.com/ronnnnnnnnnnnnn/renpho-escs20m)
 - GATT services and advertisement model IDs: same project, plus
   `KristianP26/ble-scale-sync`
+
+## License
+
+Copyright (C) 2026 Markis Taylor
+
+Licensed under the GNU Affero General Public License v3.0 or later
+(AGPL-3.0-or-later). The full text is in [LICENSE](LICENSE).
+
+Because this is network-facing software, section 13 of the AGPL applies: if you
+run a modified version and let others interact with it over a network, you must
+offer them the Corresponding Source of your version. Running the unmodified
+program does not trigger that obligation.

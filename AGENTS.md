@@ -89,6 +89,12 @@ fragment header (`0xAD`/`0xAE`/`0xAF`).
   and an emit callback so they can be tested without a radio.
 - After changes: `make fmt`, `go vet ./...`, `go test -race ./...`.
 
+## License
+
+AGPL-3.0-or-later (see `LICENSE`). This is network-facing software, so section
+13 obligations apply to modified versions that serve network users; do not
+relicense the project or add dependencies whose terms conflict with the AGPL.
+
 ## Behaviour to preserve
 
 - Weight-only: never introduce body-fat math or profiles that enable the
