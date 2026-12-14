@@ -1,9 +1,9 @@
 # renpho2mqtt configuration for the Docker host.
 #
-# Mounted at /etc/renpho2mqtt.yaml by compose.yml, which is the path the
-# binary searches by default. The address below is the MAC
-# that renphodump printed on this host: pin it so a neighbouring scale is never
-# picked up while this one sleeps.
+# compose.yml mounts this at /etc/renpho2mqtt.yaml, the path the binary
+# searches by default. The address below is the MAC that renphodump printed on
+# this host: pin it so a neighbouring scale is never picked up while this one
+# sleeps.
 
 general:
   verbosity: info              # debug, info, warning, error, none
