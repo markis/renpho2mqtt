@@ -110,7 +110,7 @@ type DeviceConfig struct {
 	SaltCapacityKG float64 `json:"salt_capacity_kg" yaml:"salt_capacity_kg" default:"0"`
 	// LowSaltPercent is the percentage at or below which the low-salt binary
 	// sensor turns on. Only used when SaltCapacityKG is set.
-	LowSaltPercent float64 `json:"low_salt_percent" yaml:"low_salt_percent" default:"300"`
+	LowSaltPercent float64 `json:"low_salt_percent" yaml:"low_salt_percent" default:"20"`
 	// CooldownSeconds is the idle time after a session before reconnecting.
 	// It prevents a tight reconnect loop while the scale is still awake.
 	CooldownSeconds int `json:"cooldown_seconds" yaml:"cooldown_seconds" default:"300"`

@@ -1,0 +1,63 @@
+# renpho2mqtt configuration for the Docker host.
+#
+# Mounted at /etc/renpho2mqtt.yml by compose.yml. The address below is the MAC
+# that renphodump printed on this host: pin it so a neighbouring scale is never
+# picked up while this one sleeps.
+
+general:
+  verbosity: info              # debug, info, warning, error, none
+  health_check_enabled: true
+  health_check_interval_seconds: 30
+
+ble:
+  adapter: ""                  # hci0, empty for the default adapter
+  scan_timeout_seconds: 30     # bounds one scan attempt while waiting to wake
+  connect_timeout_seconds: 30  # bounds each connection attempt
+  device_retry_seconds: 5      # reconnect backoff cap for a lost device
+  accept_unnamed: false
+
+mqtt:
+  # Broker. Use localhost if it runs on this machine; otherwise the Home
+  # Assistant host. Credentials are the same ones csible2mqtt uses.
+  host: homeassistant.local
+  port: 1883
+  user: ""
+  password: ""
+  base_topic: renpho
+  tls:
+    enabled: false
+    insecure: false
+    ca: ""
+    cert: ""
+    keyfile: ""
+  homeassistant:
+    enabled: true
+    discovery_prefix: homeassistant
+    status_topic: homeassistant/status
+
+devices:
+  # Renpho QN scale under the brine tank, verified on this host as a QN
+  # device advertising FFF0 over the primary profile.
+  - address: "FF:04:00:25:AA:1C"
+    name: "Brine Tank Scale"
+    protocol: auto             # auto detects from the GATT profile
+
+    # Calibration. Leave both at 0 to publish raw weight only, then set them
+    # from real readings to get Salt Weight, Salt Level and Salt Low:
+    #   tare_kg         = scale reading with the tank empty
+    #   salt_capacity_kg = reading with a full tank minus tare_kg
+    tare_kg: 0
+    salt_capacity_kg: 0
+    low_salt_percent: 20
+
+    # The scale reports on demand and sleeps between weigh-ins. Each poll
+    # connects, takes one reading, disconnects, then idles for the cooldown.
+    # A longer measurement timeout is needed because the unit advertises
+    # only intermittently, which delays the scan.
+    cooldown_seconds: 300
+    measurement_timeout_seconds: 120
+    publish_live: false
+
+    icon: "mdi:scale-bathroom"
+    expire_after: 0            # 0 keeps the last weight available forever
+    force_update: false

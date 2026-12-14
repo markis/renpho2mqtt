@@ -80,22 +80,38 @@ needs no broker configuration.
 
 ### Docker
 
-The binary is CGO-free and talks to BlueZ over D-Bus. A compose service needs
-the host bus socket and host networking:
+A ready-to-run pair lives in `deploy/`: `compose.yml` and `config.yml`. Copy
+both to the bridge host, edit the broker and scale address, then:
+
+```sh
+docker compose up -d
+docker compose logs -f
+```
+
+The two details that matter:
 
 ```yaml
 services:
   renpho2mqtt:
     image: ghcr.io/markis/renpho2mqtt:latest
     restart: unless-stopped
+    # A UID that exists in the host's /etc/passwd: the system D-Bus daemon
+    # refuses connections it cannot map, and the image runs as distroless
+    # uid 65532 by default.
+    user: "1000:1000"
     network_mode: host
-    privileged: true
     volumes:
       - /var/run/dbus:/var/run/dbus
-      - ./config.yaml:/etc/renpho2mqtt.yaml:ro
+      - ./config.yml:/etc/renpho2mqtt.yml:ro
     environment:
       HEALTHCHECK_FILE: /tmp/healthcheck
 ```
+
+`network_mode: host` is what lets the container reach the host's Bluetooth
+adapter over D-Bus and resolve local broker names. `privileged: true` is not
+needed. On some hosts the bus lives at `/run/dbus` instead of `/var/run/dbus`;
+mount whichever exists. The BlueZ daemon must be running on the host, and the
+adapter must be powered on (`bluetoothctl power on`, `rfkill unblock bluetooth`).
 
 On some hosts the bus lives at `/run/dbus` instead of `/var/run/dbus`; mount
 whichever exists. The BlueZ daemon must be running on the host.

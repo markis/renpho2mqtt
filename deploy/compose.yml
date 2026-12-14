@@ -1,0 +1,31 @@
+services:
+  renpho2mqtt:
+    image: ghcr.io/markis/renpho2mqtt:latest
+    container_name: renpho2mqtt
+    restart: unless-stopped
+
+    # Run as a user that exists in the host's /etc/passwd. The system D-Bus
+    # daemon refuses connections from UIDs it cannot resolve, so the image
+    # default (distroless nonroot, uid 65532) cannot reach BlueZ. Match the
+    # bridge host's own user, usually uid/gid 1000.
+    user: "1000:1000"
+
+    # Host networking for two reasons:
+    # 1. BlueZ access: the container talks to the host's bluetoothd over the
+    #    system D-Bus socket mounted below. The adapter must be powered on
+    #    the host (bluetoothctl power on; rfkill unblock bluetooth).
+    # 2. Broker and mDNS: *.local names (e.g. homeassistant.local) resolve
+    #    with the host's resolver, not the container's.
+    network_mode: host
+
+    volumes:
+      # Mount the whole directory rather than the socket file: a file
+      # bind-mount fails when the destination parent is missing in the image.
+      - /var/run/dbus:/var/run/dbus
+      # Configuration. Edit config.yml next to this file.
+      - ./config.yml:/etc/renpho2mqtt.yml:ro
+
+    environment:
+      # The image's HEALTHCHECK reads this heartbeat file; /tmp is writable
+      # by the non-root user.
+      HEALTHCHECK_FILE: /tmp/healthcheck
