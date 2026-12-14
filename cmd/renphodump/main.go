@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -122,11 +123,16 @@ func main() {
 	}
 
 	if err := decoder.Sniff(sessionCtx, device, adv, cfg, logger, emit); err != nil {
-		logger.Error("Session ended with an error", "error", err)
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			logger.Info("Session finished without a final reading", "waited", measureTime.String())
+		} else {
+			logger.Error("Session ended with an error", "error", err)
+		}
 	}
 
 	if count == 0 {
-		fmt.Println("\nNo measurements received. Step on the scale, or try -protocol qn / -protocol lefu.")
+		fmt.Println("\nNo measurements received. Step on the scale (or load the tank),")
+		fmt.Println("then retry; force the decoder with -protocol qn or -protocol lefu.")
 	}
 }
 
@@ -141,6 +147,12 @@ func findDevice(
 	scanCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	if address != "" {
+		fmt.Printf("Scanning for %s (up to %s)...\n", address, timeout)
+	} else {
+		fmt.Println("Scanning...")
+	}
+
 	advCh, err := manager.Scan(scanCtx)
 	if err != nil {
 		return ble.Advertisement{}, fmt.Errorf("scan failed: %w", err)
@@ -152,10 +164,10 @@ func findDevice(
 				return adv, nil
 			}
 		}
-		return ble.Advertisement{}, fmt.Errorf("device %s not seen within %s", address, timeout)
+		return ble.Advertisement{}, fmt.Errorf(
+			"device %s not seen within %s; wake the scale and retry with a longer -scan", address, timeout)
 	}
 
-	fmt.Println("Scanning...")
 	var candidates []ble.Advertisement
 	for adv := range advCh {
 		duplicate := false
