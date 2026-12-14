@@ -140,6 +140,7 @@ func qnBuildMeasurementInitCommand(vendor byte, unixSeconds int64) []byte {
 	command[0] = 0x20
 	command[1] = 0x08
 	command[2] = vendor
+	//nolint:gosec // the delta is non-negative and far below 2^32 for any real clock
 	binary.LittleEndian.PutUint32(command[3:7], uint32(unixSeconds-qnEpochOffset))
 	command[7] = qnChecksum(command)
 	return command
@@ -341,9 +342,10 @@ func leFuBuildGuestProfile() []byte {
 
 // leFuBuildFrame assembles a LeFu frame with its checksum.
 func leFuBuildFrame(command byte, payload []byte) []byte {
-	frame := make([]byte, 0, 6+len(payload))
-	frame = append(frame, leFuMagic0, leFuMagic1, command)
-	frame = append(frame, byte(len(payload)>>8), byte(len(payload)))
+	length := len(payload)
+	frame := make([]byte, 0, 6+length)
+	frame = append(frame, leFuMagic0, leFuMagic1, command,
+		byte(length>>8), byte(length)) //nolint:gosec // payloads are fixed protocol bodies under 64 KiB
 	frame = append(frame, payload...)
 	var sum byte
 	for _, b := range frame {

@@ -1,7 +1,6 @@
 package decoder
 
 import (
-	"io"
 	"log/slog"
 	"testing"
 
@@ -20,5 +19,5 @@ func configForSalt(t *testing.T, tare, capacity, low float64) *config.DeviceConf
 
 // testLogger returns a logger that discards output.
 func testLogger() *slog.Logger {
-	return slog.New(slog.NewTextHandler(io.Discard, nil))
+	return slog.New(slog.DiscardHandler)
 }

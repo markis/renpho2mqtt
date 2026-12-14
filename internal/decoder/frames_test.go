@@ -39,7 +39,7 @@ func TestQNParseBasicMeasurement(t *testing.T) {
 
 	measurement, ok := qnParseMeasurement(frame)
 	if !ok {
-		t.Fatalf("frame not recognised: % x", frame)
+		t.Fatalf("frame not recognized: % x", frame)
 	}
 	if measurement.WeightKG != 66.99 {
 		t.Errorf("weight = %v, want 66.99", measurement.WeightKG)
@@ -58,7 +58,7 @@ func TestQNParseBasicMeasurementSettling(t *testing.T) {
 
 	measurement, ok := qnParseMeasurement(frame)
 	if !ok {
-		t.Fatalf("frame not recognised: % x", frame)
+		t.Fatalf("frame not recognized: % x", frame)
 	}
 	if !measurement.Stable {
 		t.Error("settling measurement should be stable")
@@ -80,7 +80,7 @@ func TestQNParseExtendedMeasurement(t *testing.T) {
 
 	measurement, ok := qnParseMeasurement(frame)
 	if !ok {
-		t.Fatalf("frame not recognised: % x", frame)
+		t.Fatalf("frame not recognized: % x", frame)
 	}
 	if measurement.WeightKG != 82.31 {
 		t.Errorf("weight = %v, want 82.31", measurement.WeightKG)
@@ -175,7 +175,7 @@ func TestLeFuParseMeasurement(t *testing.T) {
 
 	measurement, ok := leFuParseMeasurement(frame)
 	if !ok {
-		t.Fatalf("frame not recognised: % x", frame)
+		t.Fatalf("frame not recognized: % x", frame)
 	}
 	if measurement.WeightKG != 50.0 {
 		t.Errorf("weight = %v, want 50", measurement.WeightKG)
@@ -192,7 +192,7 @@ func TestLeFuParseMeasurementSettling(t *testing.T) {
 
 	measurement, ok := leFuParseMeasurement(frame)
 	if !ok {
-		t.Fatalf("frame not recognised: % x", frame)
+		t.Fatalf("frame not recognized: % x", frame)
 	}
 	if measurement.Final || measurement.Stable {
 		t.Error("settling frame must not be final or stable")
@@ -215,7 +215,7 @@ func TestLeFuParseExtendedMeasurement(t *testing.T) {
 
 	measurement, ok := leFuParseMeasurement(frame)
 	if !ok {
-		t.Fatalf("frame not recognised: % x", frame)
+		t.Fatalf("frame not recognized: % x", frame)
 	}
 	if measurement.WeightKG != 110.0 {
 		t.Errorf("weight = %v, want 110", measurement.WeightKG)

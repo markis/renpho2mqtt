@@ -552,23 +552,23 @@ func (d *scaleDevice) ReadCharacteristic(serviceUUID, charUUID string) ([]byte, 
 	services, err := d.device.DiscoverServices([]bluetooth.UUID{service})
 	if err != nil {
 		if errors.Is(err, bluetooth.ErrServiceNotFound) {
-			return nil, nil //nolint:nilnil // optional service absent
+			return nil, nil
 		}
 		return nil, fmt.Errorf("failed to discover service: %w", err)
 	}
 	if len(services) == 0 {
-		return nil, nil //nolint:nilnil // optional service absent
+		return nil, nil
 	}
 
 	chars, err := services[0].DiscoverCharacteristics([]bluetooth.UUID{char})
 	if err != nil {
 		if errors.Is(err, bluetooth.ErrCharacteristicNotFound) {
-			return nil, nil //nolint:nilnil // optional characteristic absent
+			return nil, nil
 		}
 		return nil, fmt.Errorf("failed to discover characteristic: %w", err)
 	}
 	if len(chars) == 0 {
-		return nil, nil //nolint:nilnil // optional characteristic absent
+		return nil, nil
 	}
 
 	buf := make([]byte, 64)

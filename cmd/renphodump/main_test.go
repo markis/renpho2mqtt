@@ -10,6 +10,13 @@ import (
 	"renpho2mqtt/internal/ble"
 )
 
+// Addresses used by the scan-selection tests.
+const (
+	testAddressA = "AA:BB:CC:DD:EE:01"
+	testAddressB = "AA:BB:CC:DD:EE:02"
+	testAddress  = "AA:BB:CC:DD:EE:FF"
+)
+
 // withSettleDelay shortens the settle window for the duration of a test.
 func withSettleDelay(t *testing.T, delay time.Duration) {
 	t.Helper()
@@ -31,11 +38,11 @@ func feed(advs ...ble.Advertisement) <-chan ble.Advertisement {
 func TestChooseDeviceByAddress(t *testing.T) {
 	t.Run("matches case-insensitively", func(t *testing.T) {
 		ch := feed(
-			ble.Advertisement{Address: "AA:BB:CC:DD:EE:01", Name: "other"},
-			ble.Advertisement{Address: "aa:bb:cc:dd:ee:ff", Name: "QN-Scale", RSSI: -60},
+			ble.Advertisement{Address: testAddressA, Name: "other"},
+			ble.Advertisement{Address: strings.ToLower(testAddress), Name: "QN-Scale", RSSI: -60},
 		)
 
-		got, err := chooseDevice(context.Background(), ch, "AA:BB:CC:DD:EE:FF", time.Second, false)
+		got, err := chooseDevice(context.Background(), ch, testAddress, time.Second, false)
 		if err != nil {
 			t.Fatalf("chooseDevice error = %v, want nil", err)
 		}
@@ -45,13 +52,13 @@ func TestChooseDeviceByAddress(t *testing.T) {
 	})
 
 	t.Run("reports a device that never appears", func(t *testing.T) {
-		ch := feed(ble.Advertisement{Address: "AA:BB:CC:DD:EE:01"})
+		ch := feed(ble.Advertisement{Address: testAddressA})
 
-		_, err := chooseDevice(context.Background(), ch, "AA:BB:CC:DD:EE:FF", 5*time.Second, false)
+		_, err := chooseDevice(context.Background(), ch, testAddress, 5*time.Second, false)
 		if err == nil {
 			t.Fatal("chooseDevice error = nil, want a not-seen error")
 		}
-		for _, want := range []string{"AA:BB:CC:DD:EE:FF", "5s", "-scan"} {
+		for _, want := range []string{testAddress, "5s", "-scan"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q does not mention %q", err, want)
 			}
@@ -62,11 +69,11 @@ func TestChooseDeviceByAddress(t *testing.T) {
 		withSettleDelay(t, time.Hour)
 
 		ch := make(chan ble.Advertisement, 1)
-		ch <- ble.Advertisement{Address: "AA:BB:CC:DD:EE:FF"}
+		ch <- ble.Advertisement{Address: testAddress}
 
 		done := make(chan error, 1)
 		go func() {
-			_, err := chooseDevice(context.Background(), ch, "AA:BB:CC:DD:EE:FF", time.Hour, false)
+			_, err := chooseDevice(context.Background(), ch, testAddress, time.Hour, false)
 			done <- err
 		}()
 
@@ -85,16 +92,16 @@ func TestChooseDeviceAutoSettles(t *testing.T) {
 	withSettleDelay(t, 50*time.Millisecond)
 
 	ch := feed(
-		ble.Advertisement{Address: "AA:BB:CC:DD:EE:01", RSSI: -80},
-		ble.Advertisement{Address: "AA:BB:CC:DD:EE:02", RSSI: -40},
-		ble.Advertisement{Address: "aa:bb:cc:dd:ee:01", RSSI: -50}, // stronger repeat
+		ble.Advertisement{Address: testAddressA, RSSI: -80},
+		ble.Advertisement{Address: testAddressB, RSSI: -40},
+		ble.Advertisement{Address: strings.ToLower(testAddressA), RSSI: -50}, // stronger repeat
 	)
 
 	got, err := chooseDevice(context.Background(), ch, "", 30*time.Second, false)
 	if err != nil {
 		t.Fatalf("chooseDevice error = %v, want nil", err)
 	}
-	if got.Address != "AA:BB:CC:DD:EE:02" {
+	if got.Address != testAddressB {
 		t.Errorf("address = %q, want the strongest device AA:BB:CC:DD:EE:02", got.Address)
 	}
 }
@@ -103,7 +110,7 @@ func TestChooseDeviceStopsAfterFirstSighting(t *testing.T) {
 	withSettleDelay(t, 50*time.Millisecond)
 
 	ch := make(chan ble.Advertisement, 1)
-	ch <- ble.Advertisement{Address: "AA:BB:CC:DD:EE:FF", RSSI: -70}
+	ch <- ble.Advertisement{Address: testAddress, RSSI: -70}
 
 	start := time.Now()
 	got, err := chooseDevice(context.Background(), ch, "", time.Minute, false)
@@ -113,7 +120,7 @@ func TestChooseDeviceStopsAfterFirstSighting(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("auto-scan waited %s, want it to stop after the settle window", elapsed)
 	}
-	if got.Address != "AA:BB:CC:DD:EE:FF" {
+	if got.Address != testAddress {
 		t.Errorf("address = %q, want AA:BB:CC:DD:EE:FF", got.Address)
 	}
 }

@@ -1,0 +1,68 @@
+# Dependabot configuration
+# Docs: https://docs.github.com/en/code-security/dependabot
+#
+# Version updates are grouped to keep PR noise down; security updates are left
+# ungrouped so they arrive as their own PR as soon as they are published.
+version: 2
+
+updates:
+  # Go modules (go.mod / go.sum)
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: main
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      go-minor-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+      go-major:
+        applies-to: version-updates
+        update-types:
+          - major
+
+  # GitHub Actions referenced by .github/workflows/*
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: main
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+
+  # Base images in Containerfile (golang:*-alpine, distroless)
+  # addon/Dockerfile is deliberately omitted: its only FROM is ${BUILD_FROM},
+  # supplied by the Home Assistant add-on builder, so there is nothing to bump.
+  - package-ecosystem: docker
+    directory: /
+    target-branch: main
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      docker-images:
+        applies-to: version-updates
+        patterns:
+          - "*"

@@ -246,10 +246,28 @@ after `expire_after` seconds without a reading when that is configured.
 ```sh
 make test       # go test ./...
 make build      # bridge and dump binaries
+make build-linux  # amd64 + arm64 Linux binaries (what CI builds)
 make dump       # scan for scales through the decoder
 make fmt        # gofmt
-make lint       # golangci-lint (if installed)
+make lint       # golangci-lint (version pinned in mise.toml)
 ```
+
+Continuous integration (`.github/workflows`):
+
+- `go.yml` runs on every push to `main` and every PR: `golangci-lint` (strict
+  config in `.golangci.yml`, version pinned in `mise.toml`), `go vet` and
+  `go test -race`, and a cross-compile of both binaries for Linux amd64 and
+  arm64, uploaded as the `linux-binaries` artifact.
+- `tag.yml` bumps a `v*` tag on every `main` push; `docker.yml` then builds the
+  Containerfile for amd64/arm64, pushes it to
+  `ghcr.io/markis/renpho2mqtt`, and signs it with cosign. Pull requests build
+  the image without pushing.
+- `dependabot.yml` groups Go module, action, and base-image updates weekly;
+  `dependabot-automerge.yml` arms squash auto-merge for minor/patch bumps once
+  the required checks pass.
+
+`make lint` and CI run the same linter build, so a clean local run means a
+green lint job.
 
 Protocol references:
 

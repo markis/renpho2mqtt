@@ -105,11 +105,15 @@ func newDeviceSource(cfg *config.Config, logger *slog.Logger) (ble.DeviceSource,
 			addresses = append(addresses, cfg.Devices[i].Address)
 		}
 	}
-	return ble.NewManager(logger, ble.ScanOptions{
+	manager, err := ble.NewManager(logger, ble.ScanOptions{
 		NamePrefixes:  cfg.BLE.NamePrefixes,
 		Addresses:     addresses,
 		AcceptUnnamed: cfg.BLE.AcceptUnnamed,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to start the BLE manager: %w", err)
+	}
+	return manager, nil
 }
 
 // Run starts the main application.
@@ -323,7 +327,8 @@ func (c *Controller) writeHealthCheck() error {
 		return fmt.Errorf("failed to update health check file: %w", err)
 	}
 
-	file, err := os.Create(filePath) //nolint:gosec // operator-provided env var, cleaned before use
+	// filePath comes from operator configuration, not from untrusted input.
+	file, err := os.Create(filePath)
 	if err != nil {
 		return fmt.Errorf("failed to create health check file: %w", err)
 	}

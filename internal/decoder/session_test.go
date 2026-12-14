@@ -1,7 +1,6 @@
 package decoder
 
 import (
-	"context"
 	"sync"
 	"testing"
 	"time"
@@ -9,6 +8,9 @@ import (
 	"renpho2mqtt/internal/ble"
 	"renpho2mqtt/internal/config"
 )
+
+// testScaleAddress is the address used by the fake devices.
+const testScaleAddress = "AA:BB:CC:DD:EE:FF"
 
 // fakeDevice implements ble.Device for session tests.
 type fakeDevice struct {
@@ -103,15 +105,14 @@ func TestRunQNSessionHandshake(t *testing.T) {
 	deviceCfg.MeasurementTimeoutSeconds = 5
 
 	measurements := make(chan Measurement, 8)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	done := make(chan error, 1)
 	go func() {
 		_, err := runQNSession(ctx, sessionOptions{
 			device: device,
 			config: deviceCfg,
-			adv:    ble.Advertisement{Address: "AA:BB:CC:DD:EE:FF"},
+			adv:    ble.Advertisement{Address: testScaleAddress},
 			logger: testLogger(),
 			emit:   func(m Measurement) { measurements <- m },
 			now:    time.Now,
@@ -171,8 +172,7 @@ func TestRunLeFuSessionWritesGuestProfile(t *testing.T) {
 	deviceCfg.MeasurementTimeoutSeconds = 5
 
 	measurements := make(chan Measurement, 8)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	done := make(chan error, 1)
 	go func() {
@@ -180,7 +180,7 @@ func TestRunLeFuSessionWritesGuestProfile(t *testing.T) {
 			device: device,
 			config: deviceCfg,
 			adv: ble.Advertisement{
-				Address:    "AA:BB:CC:DD:EE:FF",
+				Address:    testScaleAddress,
 				ModelID:    leFuModelExtended,
 				HasModelID: true,
 			},
@@ -224,15 +224,14 @@ func TestRunLeFuSessionBasicWritesNothing(t *testing.T) {
 	deviceCfg := config.NewDeviceConfig()
 	deviceCfg.MeasurementTimeoutSeconds = 5
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	done := make(chan error, 1)
 	go func() {
 		_, err := runLeFuSession(ctx, sessionOptions{
 			device: device,
 			config: deviceCfg,
-			adv:    ble.Advertisement{Address: "AA:BB:CC:DD:EE:FF", ModelID: 0x0003, HasModelID: true},
+			adv:    ble.Advertisement{Address: testScaleAddress, ModelID: 0x0003, HasModelID: true},
 			logger: testLogger(),
 			emit:   func(Measurement) {},
 			now:    time.Now,

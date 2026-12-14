@@ -157,7 +157,8 @@ func GenerateDiscoveryPayload(baseTopic string, device *config.DeviceConfig) mqt
 		QoS:               1,
 	}
 
-	for _, e := range entities {
+	for i := range entities {
+		e := &entities[i]
 		component := mqtt.Component{
 			Platform:                  e.Platform,
 			Name:                      e.Name,

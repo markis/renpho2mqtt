@@ -271,14 +271,10 @@ func (d *Decoder) runSupervisor(ctx context.Context, deviceCfg *config.DeviceCon
 	delay := time.Duration(0)
 
 	for ctx.Err() == nil {
-		if delay > 0 {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(delay):
-			}
-			delay = 0
+		if !waitOrDone(ctx, delay) {
+			return
 		}
+		delay = 0
 
 		adv, err := d.waitForAdvertisement(ctx, deviceCfg, address)
 		if err != nil {
@@ -324,22 +320,49 @@ func (d *Decoder) runSupervisor(ctx context.Context, deviceCfg *config.DeviceCon
 			return
 		}
 
-		switch {
-		case sessionErr != nil && !errors.Is(sessionErr, context.Canceled):
-			logger.Warn("BLE session ended with an error; reconnecting", "error", sessionErr)
-			delay = nextReconnectDelay(delay, d.config.BLE.DeviceRetryInterval())
-		case measured:
-			logger.Info("Measurement published; cooling down", "cooldown", deviceCfg.Cooldown())
-			delay = deviceCfg.Cooldown()
-		default:
-			// A clean session without a reading means nobody was on the
-			// scale. Wait out the cooldown rather than hammering the link.
-			logger.Debug("Session ended without a reading; cooling down", "cooldown", deviceCfg.Cooldown())
-			delay = deviceCfg.Cooldown()
-			if delay <= 0 {
-				delay = sessionSettleDelay
-			}
+		delay = d.nextDelay(logger, deviceCfg, measured, sessionErr, delay)
+	}
+}
+
+// waitOrDone sleeps for delay, reporting false when the context ends first. A
+// zero delay returns immediately.
+func waitOrDone(ctx context.Context, delay time.Duration) bool {
+	if delay <= 0 {
+		return ctx.Err() == nil
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(delay):
+		return true
+	}
+}
+
+// nextDelay decides how long to wait after a session ends: backoff after a
+// failed session, the cooldown after a reading, and the cooldown (or a short
+// settle when disabled) after a session that produced no reading.
+func (d *Decoder) nextDelay(
+	logger *slog.Logger,
+	deviceCfg *config.DeviceConfig,
+	measured bool,
+	sessionErr error,
+	delay time.Duration,
+) time.Duration {
+	switch {
+	case sessionErr != nil && !errors.Is(sessionErr, context.Canceled):
+		logger.Warn("BLE session ended with an error; reconnecting", "error", sessionErr)
+		return nextReconnectDelay(delay, d.config.BLE.DeviceRetryInterval())
+	case measured:
+		logger.Info("Measurement published; cooling down", "cooldown", deviceCfg.Cooldown())
+		return deviceCfg.Cooldown()
+	default:
+		// A clean session without a reading means nobody was on the scale.
+		// Wait out the cooldown rather than hammering the link.
+		logger.Debug("Session ended without a reading; cooling down", "cooldown", deviceCfg.Cooldown())
+		if cooldown := deviceCfg.Cooldown(); cooldown > 0 {
+			return cooldown
 		}
+		return sessionSettleDelay
 	}
 }
 

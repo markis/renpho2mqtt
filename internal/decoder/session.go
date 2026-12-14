@@ -59,6 +59,8 @@ func readBattery(device ble.Device) int {
 // runQNSession runs one QingNiu session: reply to the scale's unit, time, and
 // profile requests, then decode measurements until the final frame arrives or
 // the measurement timeout expires.
+//
+//nolint:gocyclo // the handshake is a state machine: each branch is one protocol reply
 func runQNSession(ctx context.Context, opts sessionOptions) (bool, error) {
 	frames, err := subscribeFrames(opts.device)
 	if err != nil {
@@ -75,7 +77,7 @@ func runQNSession(ctx context.Context, opts sessionOptions) (bool, error) {
 	for {
 		select {
 		case <-ctx.Done():
-			return emitted, ctx.Err()
+			return emitted, fmt.Errorf("session canceled: %w", ctx.Err())
 
 		case <-timeout:
 			opts.logger.Debug("Measurement timeout expired without a final reading")
@@ -134,7 +136,9 @@ func runQNSession(ctx context.Context, opts sessionOptions) (bool, error) {
 					if measurement.Final {
 						// Best effort: a failed end command does not
 						// invalidate a reading already delivered.
-						_ = opts.device.Write(qnBuildEndMeasurementCommand(vendor))
+						if err := opts.device.Write(qnBuildEndMeasurementCommand(vendor)); err != nil {
+							opts.logger.Debug("Failed to send the end-measurement command", "error", err)
+						}
 						return true, nil
 					}
 				}
@@ -180,7 +184,7 @@ func runLeFuSession(ctx context.Context, opts sessionOptions) (bool, error) {
 	for {
 		select {
 		case <-ctx.Done():
-			return emitted, ctx.Err()
+			return emitted, fmt.Errorf("session canceled: %w", ctx.Err())
 
 		case <-timeout:
 			opts.logger.Debug("Measurement timeout expired without a final reading")

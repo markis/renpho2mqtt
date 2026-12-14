@@ -1,0 +1,208 @@
+---
+name: "build images"
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_run:
+    workflows: ["auto tag"]
+    types:
+      - completed
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+env:
+  REGISTRY_IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    # Only run if triggered by tag push, PR, or successful auto tag workflow
+    if: >
+      github.event_name == 'push' ||
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    outputs:
+      version: ${{ steps.get_tag.outputs.tag }}
+      tags: ${{ steps.meta.outputs.tags }}
+      labels: ${{ steps.meta.outputs.labels }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Get version tag
+        id: get_tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            git fetch --tags
+            VERSION=$(git describe --tags --abbrev=0)
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            VERSION=${GITHUB_REF#refs/tags/}
+          else
+            VERSION=$(git describe --tags --always --dirty)
+          fi
+          echo "tag=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Version: ${VERSION}"
+
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          flavor: |
+            latest=auto
+          tags: |
+            # For workflow_run, use the latest git tag
+            type=raw,value=${{ steps.get_tag.outputs.tag }},enable=${{ github.event_name == 'workflow_run' || github.event_name == 'push' }}
+            type=raw,value=latest,enable=${{ github.event_name == 'workflow_run' || github.event_name == 'push' }}
+            # For direct tag pushes
+            type=semver,pattern={{version}},enable=${{ github.event_name == 'push' }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ github.event_name == 'push' }}
+            type=semver,pattern={{major}},enable=${{ github.event_name == 'push' }}
+            # For PRs, use sha
+            type=sha,enable=${{ github.event_name == 'pull_request' }}
+          images: |
+            ghcr.io/${{ github.repository }}
+
+  build:
+    runs-on: ${{ matrix.runner }}
+    needs: prepare
+    strategy:
+      matrix:
+        # One platform per native runner; no QEMU emulation
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Prepare platform pair
+        run: |
+          PLATFORM_PAIR=$(echo "${{ matrix.platform }}" | tr '/' '-')
+          echo "PLATFORM_PAIR=$PLATFORM_PAIR" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set build output
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "BUILDX_OUTPUT=type=image,name=${REGISTRY_IMAGE},push-by-digest=true,name-canonical=true,push=true" >> "$GITHUB_ENV"
+
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          file: Containerfile
+          build-args: |
+            VERSION=${{ needs.prepare.outputs.version }}
+          labels: ${{ needs.prepare.outputs.labels }}
+          sbom: true
+          outputs: ${{ env.BUILDX_OUTPUT }}
+          cache-from: type=gha,scope=buildkit-${{ env.PLATFORM_PAIR }}
+          # Fork PRs have a read-only GITHUB_TOKEN; ignore cache export failures there
+          cache-to: type=gha,scope=buildkit-${{ env.PLATFORM_PAIR }},mode=max,ignore-error=true
+
+      - name: Export digest
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - name: Upload digest
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: digests-${{ env.PLATFORM_PAIR }}
+          path: /tmp/digests/
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    runs-on: ubuntu-latest
+    needs: [prepare, build]
+    if: github.event_name != 'pull_request'
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v8
+        with:
+          path: /tmp/digests
+          pattern: digests-*
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create manifest list and push
+        id: manifest
+        working-directory: /tmp/digests
+        env:
+          TAGS: ${{ needs.prepare.outputs.tags }}
+        run: |
+          args=()
+          while IFS= read -r tag; do
+            if [ -n "$tag" ]; then
+              args+=(--tag "$tag")
+            fi
+          done <<< "$TAGS"
+          for digest in *; do
+            args+=("${REGISTRY_IMAGE}@sha256:${digest}")
+          done
+          docker buildx imagetools create "${args[@]}"
+          first_tag=$(head -n1 <<< "$TAGS")
+          index_digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$first_tag" | tr -d '"')
+          echo "index_digest=${index_digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign image and attestations
+        env:
+          INDEX_DIGEST: ${{ steps.manifest.outputs.index_digest }}
+        run: |
+          cosign sign --yes --recursive "${REGISTRY_IMAGE}@${INDEX_DIGEST}"
+
+      - name: Verify signature
+        env:
+          INDEX_DIGEST: ${{ steps.manifest.outputs.index_digest }}
+        run: |
+          cosign verify \
+            --certificate-identity-regexp "^https://github\.com/${{ github.repository }}/\.github/workflows/docker\.yml" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "${REGISTRY_IMAGE}@${INDEX_DIGEST}"
+
+      - name: Inspect image
+        env:
+          TAGS: ${{ needs.prepare.outputs.tags }}
+        run: |
+          first_tag=$(head -n1 <<< "$TAGS")
+          docker buildx imagetools inspect "$first_tag"

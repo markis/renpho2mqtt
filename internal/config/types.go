@@ -12,8 +12,8 @@ type Config struct {
 
 // GeneralConfig holds general application settings.
 type GeneralConfig struct {
-	Verbosity          string `json:"verbosity"             yaml:"verbosity"             default:"info"`
-	HealthCheckEnabled bool   `json:"health_check_enabled"  yaml:"health_check_enabled"  default:"true"`
+	Verbosity          string `json:"verbosity"            yaml:"verbosity"            default:"info"`
+	HealthCheckEnabled bool   `json:"health_check_enabled" yaml:"health_check_enabled" default:"true"`
 	// HealthCheckIntervalSeconds is how often the liveness heartbeat file is
 	// refreshed. A scale only reports occasionally, so the heartbeat tracks
 	// the bridge process, not measurement activity.

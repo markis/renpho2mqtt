@@ -1,0 +1,79 @@
+---
+name: "go"
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# Superseded PR runs are wasted work; main keeps every commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  golangci:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          # Match the go.mod directive, which the Containerfile builder also
+          # follows, instead of floating on whatever "stable" is today.
+          go-version-file: go.mod
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@v5
+
+      - name: golangci-lint
+        run: make lint
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -race ./...
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # Both binaries are useful on the bridge host, and cross-compiling for
+      # the two supported Linux arches catches arch-specific breakage that a
+      # native `go build` would miss.
+      - name: Build Linux binaries
+        run: make build-linux
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-binaries
+          path: |
+            renpho2mqtt-linux-*
+            renphodump-linux-*
+          if-no-files-found: error
+          retention-days: 14
