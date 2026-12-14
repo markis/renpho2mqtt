@@ -22,8 +22,9 @@ services:
       # Mount the whole directory rather than the socket file: a file
       # bind-mount fails when the destination parent is missing in the image.
       - /var/run/dbus:/var/run/dbus
-      # Configuration. Edit config.yml next to this file.
-      - ./config.yml:/etc/renpho2mqtt.yml:ro
+      # Configuration. Edit config.yml next to this file. The container looks
+      # for /etc/renpho2mqtt.yaml on its own, so no -config flag is needed.
+      - ./config.yml:/etc/renpho2mqtt.yaml:ro
 
     environment:
       # The image's HEALTHCHECK reads this heartbeat file; /tmp is writable

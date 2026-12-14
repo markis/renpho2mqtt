@@ -102,7 +102,7 @@ services:
     network_mode: host
     volumes:
       - /var/run/dbus:/var/run/dbus
-      - ./config.yml:/etc/renpho2mqtt.yml:ro
+      - ./config.yml:/etc/renpho2mqtt.yaml:ro
     environment:
       HEALTHCHECK_FILE: /tmp/healthcheck
 ```
