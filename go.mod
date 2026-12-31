@@ -1,6 +1,6 @@
 module renpho2mqtt
 
-go 1.25.5
+go 1.26.0
 
 require (
 	github.com/creasty/defaults v1.11.1
@@ -21,8 +21,8 @@ require (
 	github.com/tinygo-org/cbgo v0.1.0 // indirect
 	github.com/tinygo-org/pio v0.3.0 // indirect
 	golang.org/x/exp v0.0.0-20260727155853-b88d891fe743 // indirect
-	golang.org/x/net v0.55.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect
-	golang.org/x/sys v0.45.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 	tinygo.org/x/espradio v0.5.0 // indirect
 )
