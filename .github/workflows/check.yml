@@ -22,10 +22,10 @@ jobs:
     name: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install tools from .config/mise.toml
-        uses: jdx/mise-action@v5
+        uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0
 
       # Both binaries are useful on the bridge host, and cross-compiling for
       # the two supported Linux arches catches arch-specific breakage that a
@@ -34,7 +34,7 @@ jobs:
         run: mise exec -- make build-linux
 
       - name: Upload binaries
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-binaries
           path: |
