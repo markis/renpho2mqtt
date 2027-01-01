@@ -265,14 +265,15 @@ make build      # bridge and dump binaries
 make build-linux  # amd64 + arm64 Linux binaries (what CI builds)
 make dump       # scan for scales through the decoder
 make fmt        # gofmt
-make lint       # golangci-lint (version pinned in mise.toml)
+make lint       # golangci-lint (version pinned in .config/mise.toml)
 ```
 
 Continuous integration (`.github/workflows`):
 
-- `go.yml` runs on every push to `main` and every PR: `golangci-lint` (strict
-  config in `.golangci.yml`, version pinned in `mise.toml`), `go vet` and
-  `go test -race`, and a cross-compile of both binaries for Linux amd64 and
+- `check.yml` runs on every push to `main` and every PR: the `.config/hk.pkl`
+  steps (`golangci-lint` with the strict `.golangci.yml`, `go vet`, `go test
+  -race`) via the shared markis/.github hk-check workflow, with versions pinned
+  in `.config/mise.toml`, plus a cross-compile of both binaries for Linux amd64 and
   arm64, uploaded as the `linux-binaries` artifact.
 - `tag.yml` bumps a `v*` tag on every `main` push; `docker.yml` then builds the
   Containerfile for amd64/arm64, pushes it to

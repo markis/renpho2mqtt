@@ -18,7 +18,7 @@ make build-linux    # amd64 + arm64 Linux binaries, as CI builds them
 make test           # go test ./...
 make test-coverage  # coverage report
 make fmt            # gofmt -w .
-make lint           # golangci-lint (version pinned in mise.toml)
+make lint           # golangci-lint (version pinned in .config/mise.toml)
 make run            # run with config.example.yaml
 make dump           # scan for scales through the shared decoder
 go test -race ./... # preferred before committing
@@ -26,11 +26,12 @@ go test -race ./... # preferred before committing
 
 ## Continuous integration
 
-`.github/workflows/go.yml` runs on `main` pushes and pull requests: `make lint`
-(strict `.golangci.yml`, linter pinned in `mise.toml`), `go vet`, `go test
--race`, and `make build-linux` with the binaries uploaded as artifacts.
+`.github/workflows/check.yml` runs on `main` pushes and pull requests: the
+`.config/hk.pkl` steps (golangci-lint with the strict `.golangci.yml`, `go vet`,
+`go test -race`; run `hk check --all` locally) via the shared markis/.github
+hk-check workflow, and `make build-linux` with the binaries uploaded as artifacts.
 `tag.yml` tags `main`, `docker.yml` publishes the multi-arch image to ghcr with
-cosign signing, and the dependabot workflows group and auto-merge minor bumps.
+cosign signing. Renovate (central markis/renovate runner) handles dependency bumps.
 Keep the lint config strict: CI is the gate, and new code must pass it.
 
 ## Architecture
